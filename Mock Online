@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Android Mock — Real Icons + Fake Installs</title>
+<style>
+:root{
+  --phone-w:360px; --phone-h:800px; --icon-size:64px; --gap:12px; --dock-h:84px;
+  --glass: rgba(255,255,255,0.08);
+}
+*{box-sizing:border-box}
+body{
+  margin:0; min-height:100vh; display:flex;align-items:center;justify-content:center;
+  font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;
+  background:linear-gradient(180deg,#071029,#061224);
+  color:#fff;
+}
+.phone{
+  width:var(--phone-w); height:var(--phone-h); border-radius:34px; overflow:hidden;
+  box-shadow:0 30px 60px rgba(2,6,23,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+  position:relative; background:#000;
+}
+.wall{
+  position:absolute; inset:0;
+  background:linear-gradient(135deg,#0f4ea8 0%, #2d3bb0 50%, #8b3db9 100%), url('https://images.unsplash.com/photo-1519125323398-675f0ddb6308?auto=format&fit=crop&w=720&h=1600') center/cover no-repeat;
+  display:flex; flex-direction:column; padding:16px; gap:10px;
+}
+.status{height:30px;display:flex;justify-content:space-between;align-items:center;font-weight:600;text-shadow:0 2px 6px rgba(0,0,0,0.6)}
+.clock{font-size:15px}
+.grid-wrap{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px; margin-top:6px}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer}
+.icon{
+  width:var(--icon-size);height:var(--icon-size);border-radius:14px;display:grid;place-items:center;
+  background:var(--glass);backdrop-filter:blur(6px);box-shadow:0 6px 12px rgba(2,6,23,0.45);
+}
+.app .label{font-size:12px;max-width:74px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock{height:var(--dock-h);display:flex;align-items:center;justify-content:center;padding:12px}
+.dock-inner{width:100%;height:56px;background:rgba(255,255,255,0.06);border-radius:16px;display:flex;align-items:center;justify-content:space-around;padding:8px;backdrop-filter:blur(8px)}
+.app:active .icon{transform:scale(.95)}
+/* app screen */
+.app-screen{position:absolute;inset:0;display:none;flex-direction:column;background:#fff;color:#000}
+.header{height:52px;background:linear-gradient(90deg,#4285f4,#2a69d1);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-weight:700}
+.header .btn{background:none;border:none;color:#fff;font-size:16px;cursor:pointer}
+.app-body{flex:1;overflow:auto;padding:12px}
+/* mock components */
+.search-bar{display:flex;gap:8px;margin:8px 0}
+.input{flex:1;padding:8px;border-radius:8px;border:1px solid #ddd}
+.btn{padding:8px 10px;border-radius:8px;border:none;background:#4285f4;color:#fff;cursor:pointer}
+.card{background:#fafafa;padding:10px;border-radius:10px;margin:8px 0;box-shadow:0 2px 6px rgba(0,0,0,0.08)}
+.app-list .row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.progress{height:10px;background:#e6e6e6;border-radius:8px;overflow:hidden}
+.progress > i{display:block;height:100%;width:0;background:#4285f4}
+.small{font-size:12px;color:#555}
+.center{text-align:center}
+</style>
+</head>
+<body>
+<div class="phone" role="main" aria-label="Android mock phone">
+  <div class="wall">
+    <div class="status">
+      <div class="left">Carrier</div>
+      <div class="clock" id="clock">--:--</div>
+    </div>
+
+    <div class="grid-wrap" id="homeWrap">
+      <div class="apps" id="appsGrid"></div>
+
+      <div class="dock">
+        <div class="dock-inner" id="dockGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- App screen -->
+  <div class="app-screen" id="appScreen" aria-hidden="true">
+    <div class="header">
+      <div id="appTitle">App</div>
+      <div>
+        <button class="btn header-btn" id="homeBtn" onclick="closeApp()">Home</button>
+        <button class="btn header-btn" id="backBtn" onclick="backApp()">Back</button>
+      </div>
+    </div>
+    <div class="app-body" id="appBody"></div>
+  </div>
+</div>
+
+<script>
+/* clock */
+function tick(){
+  const now=new Date();
+  const h=now.getHours().toString().padStart(2,'0');
+  const m=now.getMinutes().toString().padStart(2,'0');
+  document.getElementById('clock').textContent=`${h}:${m}`;
+}
+tick(); setInterval(tick,1000);
+
+/* app defs: name, icon (svg), screen html */
+let apps = [
+  {id:'youtube', name:'YouTube', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><rect x="2" y="5" width="20" height="14" rx="4" fill="#FF0000"/><path d="M9 8l6 4-6 4z" fill="#fff"/></svg>`,
+   screen: youtubeScreen },
+  {id:'gmail', name:'Gmail', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><rect x="2" y="4" width="20" height="16" rx="3" fill="#fff"/><path d="M3 6l9 6 9-6" stroke="#d33" stroke-width="1.6" fill="none"/></svg>`,
+   screen: gmailScreen },
+  {id:'maps', name:'Maps', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><path d="M3 3l7 2 7-2 4 4-7 6-8-2z" fill="#4CAF50"/><circle cx="12" cy="8" r="2" fill="#fff"/></svg>`,
+   screen: mapsScreen },
+  {id:'play', name:'Play Store', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><polygon points="3,2 21,12 3,22" fill="#34A853"/></svg>`,
+   screen: playScreen },
+  {id:'tiktok', name:'TikTok', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><path d="M12 2v8a4 4 0 1 0 4 4h4v-4h-4a4 4 0 0 1-4-4V2z" fill="#69C9D0"/></svg>`,
+   screen: tiktokScreen },
+  {id:'chrome', name:'Chrome', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><circle cx="12" cy="12" r="10" fill="#fff"/><circle cx="12" cy="12" r="4" fill="#4285F4"/></svg>`,
+   screen: chromeScreen },
+  {id:'phone', name:'Phone', svg:`<svg viewBox="0 0 24 24" width="36" height="36"><path d="M6.6 10.2a14 14 0 0 0 7.2 7.2l1.6-1.6" stroke="#000" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>`,
+   screen: phoneScreen },
+  {id:'msgs', name:'Messages', svg:`<svg viewBox="0 0 24 24" width="36" height="36"><rect x="3" y="3" width="18" height="14" rx="3" fill="#03a9f4"/><path d="M6 10h9" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+   screen: messagesScreen },
+  {id:'photos', name:'Photos', svg:`<svg viewBox="0 0 24 24" width="36" height="36"><circle cx="12" cy="10" r="3" fill="#ffc107"/><path d="M5 7v10a2 2 0 0 0 2 2h10" stroke="#fff" stroke-width="1.2" fill="none"/></svg>`,
+   screen: photosScreen }
+];
+
+/* attach to home + dock */
+const appsGrid = document.getElementById('appsGrid'),
+      dockGrid = document.getElementById('dockGrid');
+
+function renderHome(){
+  appsGrid.innerHTML=''; dockGrid.innerHTML='';
+  apps.forEach((a,i)=>{
+    const node=document.createElement('div'); node.className='app';
+    node.innerHTML=`<div class="icon" data-id="${a.id}">${a.svg}</div><div class="label">${a.name}</div>`;
+    node.onclick=()=>openApp(a.id);
+    if(i<8) appsGrid.appendChild(node); else dockGrid.appendChild(node);
+  });
+}
+renderHome();
+
+/* app screen stack */
+let appStack=[]; // store ids for back nav
+const appScreen = document.getElementById('appScreen'), appBody=document.getElementById('appBody'), appTitle=document.getElementById('appTitle');
+
+function openApp(id){
+  const app = apps.find(x=>x.id===id);
+  if(!app) return;
+  appStack.push(id);
+  appScreen.style.display='flex'; appScreen.setAttribute('aria-hidden','false');
+  document.getElementById('homeWrap').style.display='none';
+  appTitle.textContent = app.name;
+  // call screen builder (function stored in .screen) which returns html or node
+  appBody.innerHTML = ''; 
+  const built = app.screen();
+  if(typeof built === 'string') appBody.innerHTML = built;
+  else if(built instanceof Node) appBody.appendChild(built);
+  window.scrollTo(0,0);
+}
+function closeApp(){ appStack=[]; appScreen.style.display='none'; appScreen.setAttribute('aria-hidden','true'); document.getElementById('homeWrap').style.display='flex'; }
+function backApp(){ appStack.pop(); if(!appStack.length){ closeApp(); } else openApp(appStack[appStack.length-1]); }
+
+/* ---- Screen builders ----
+   Each returns HTML string or DOM node.
+*/
+
+/* YouTube mock */
+function youtubeScreen(){
+  return `
+    <div class="center"><input class="input" placeholder="Search YouTube"/><div class="small">Try: lo-fi beats</div></div>
+    <div class="app-list">
+      <div class="card"><b>Fresh Mix — Chillhop</b><div class="small">120k views • 2d</div></div>
+      <div class="card"><b>How to build UI</b><div class="small">50k views • 1w</div></div>
+      <div class="card"><b>Top 10 Hacks</b><div class="small">900k views • 1mo</div></div>
+    </div>
+  `;
+}
+
+/* Gmail mock */
+function gmailScreen(){
+  return `
+    <div>
+      <div class="center"><input class="input" placeholder="Email"/><input class="input" placeholder="Password" type="password"/><button class="btn" onclick="alert('Mock login\\nNo real auth')">Sign in</button></div>
+      <div style="margin-top:12px"><div class="card"><b>Welcome to Gmail (mock)</b><div class="small">This is a demo inbox</div></div></div>
+    </div>
+  `;
+}
+
+/* Maps mock */
+function mapsScreen(){
+  return `
+    <div><div class="search-bar"><input class="input" placeholder="Search place"/></div>
+    <div class="card"><b>Home</b><div class="small">2.3 km • 8 min</div></div>
+    <div class="card"><b>Coffee Shop</b><div class="small">0.8 km • 3 min</div></div></div>
+  `;
+}
+
+/* Play Store mock with fake installs (adds app to home) */
+function playScreen(){
+  // build DOM so we can attach install handlers per item
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="center"><input class="input" placeholder="Search apps in Play Store"/></div><div class="app-list" id="playList"></div>`;
+  const playList = wrap.querySelector('#playList');
+  // fake apps to install
+  const catalog = [
+    {id:'snapchat', name:'Snapchat', desc:'Share pics', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><rect width="24" height="24" rx="6" fill="#FFFC00"/><path d="M6 14c2 2 8 2 10 0" stroke="#000" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`},
+    {id:'spotify', name:'Spotify', desc:'Music', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><circle cx="12" cy="12" r="10" fill="#1DB954"/></svg>`},
+    {id:'discord', name:'Discord', desc:'Chat', svg:`<svg viewBox="0 0 24 24" width="40" height="40"><rect width="24" height="24" rx="6" fill="#5865F2"/></svg>`}
+  ];
+  catalog.forEach(it=>{
+    const row = document.createElement('div'); row.className='row';
+    row.innerHTML = `<div style="width:46px;height:46px;border-radius:10px;background:#fff;display:grid;place-items:center">${it.svg}</div>
+                     <div style="flex:1"><b>${it.name}</b><div class="small">${it.desc}</div></div>
+                     <div><button class="btn" data-id="${it.id}">Install</button></div>`;
+    playList.appendChild(row);
+  });
+  // attach install
+  playList.querySelectorAll('button').forEach(btn=>{
+    btn.onclick = () => {
+      const id = btn.dataset.id;
+      btn.disabled = true; btn.textContent='Queued';
+      // add a progress row under the item
+      const prog = document.createElement('div'); prog.className='row'; prog.style.width='100%';
+      prog.innerHTML = `<div style="flex:1"><div class="small">Downloading ${id}...</div><div class="progress"><i></i></div></div>`;
+      btn.parentNode.parentNode.after(prog);
+      const bar = prog.querySelector('i');
+      let p = 0;
+      const t = setInterval(()=>{ p += Math.random()*12 + 6; if(p>100) p=100; bar.style.width = p+'%';
+        if(p>=100){ clearInterval(t); prog.innerHTML = '<div class="small">Install complete • App added to home</div>'; // add app
+          addApp({id:id,name:capitalize(id),svg:it.svg,screen:dynamicAppScreen(capitalize(id))});
+        }
+      }, 300);
+    };
+  });
+  return wrap;
+}
+
+/* TikTok mock */
+function tiktokScreen(){
+  return `
+    <div class="center"><input class="input" placeholder="Search TikTok"/><div class="small">Mock feed</div></div>
+    <div class="card"><b>Dance clip</b><div class="small">1.2M views</div></div>
+    <div class="card"><b>Quick hack</b><div class="small">230k views</div></div>
+  `;
+}
+
+/* Chrome mock */
+function chromeScreen(){
+  return `<div class="center"><input class="input" placeholder="Enter URL (http...)"/><button class="btn" onclick="alert('Mock nav: external sites blocked in this demo')">Go</button></div>
+          <div class="card"><b>Top sites</b><div class="small">Demo browser</div></div>`;
+}
+
+/* Phone mock */
+function phoneScreen(){
+  return `<div class="center"><input class="input" placeholder="Enter number"/><button class="btn" onclick="alert('Mock call started')">Call</button></div>
+          <div class="card"><b>Recent</b><div class="small">No calls (mock)</div></div>`;
+}
+
+/* Messages mock */
+function messagesScreen(){
+  return `<div><div class="card"><b>Chat with Alex</b><div class="small">Hey — this is demo msg.</div></div>
+          <div class="card"><b>Chat with Sam</b><div class="small">Mock chat list</div></div></div>`;
+}
+
+/* Photos mock */
+function photosScreen(){
+  return `<div class="card center"><b>Photos</b><div class="small">No real pics — mock gallery</div></div>`;
+}
+
+/* helper to create simple app screen for newly installed apps */
+function dynamicAppScreen(name){
+  return function(){
+    return `<div class="center"><h2>${escapeHtml(name)}</h2><div class="small">Installed app (mock)</div><div style="margin-top:12px"><button class="btn" onclick="alert('Open ${escapeHtml(name)} — mock')">Open</button></div></div>`;
+  };
+}
+
+/* add new app to home list and rerender; if more than 8 push to dock */
+function addApp(app){
+  // avoid dup
+  if(apps.find(a=>a.id===app.id)) return;
+  apps.push({id:app.id,name:app.name,svg:app.svg,screen:app.screen});
+  renderHome();
+}
+
+/* utils */
+function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+function escapeHtml(s){ return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+/* Prevent real links from trying to load (none used) */
+document.addEventListener('click',e=>{
+  if(e.target.tagName==='A'){ e.preventDefault(); alert('External links disabled in mock'); }
+});
+</script>
+</body>
+</html>
